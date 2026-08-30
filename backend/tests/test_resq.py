@@ -39,10 +39,11 @@ def test_priority_scoring():
         "waiting_time": 600.0, # 10 mins waiting
         "patient_count": 3
     }
-    score, reasons = decision_optimizer.calculate_priority_score(incident, district_ambulance_count=1)
+    score, level, reasons = decision_optimizer.calculate_priority_score(incident, district_ambulance_count=1)
     
     # Priority score should be very high
     assert score >= 70.0
+    assert level == "P1"
     assert len(reasons) > 3
     assert any("CRITICAL" in r for r in reasons)
 

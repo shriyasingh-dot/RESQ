@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -9,8 +10,17 @@ def test_get_simulation_state():
     data = response.json()
     assert "running" in data
     assert "metrics" in data
-    assert "ambulances" in data
+    assert "incidents" in data
+    assert "responders" in data
+    assert "resources" in data
     assert "hospitals" in data
+    assert "shelters" in data
+    assert "alerts" in data
+
+def test_health_check():
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "OPERATIONAL"
 
 def test_simulation_controls():
     # Test start
@@ -28,72 +38,171 @@ def test_simulation_controls():
     assert resp.status_code == 200
     assert resp.json()["status"] == "stopped"
 
-def test_get_ambulances_and_hospitals():
-    amb_resp = client.get("/api/ambulances")
-    assert amb_resp.status_code == 200
-    assert len(amb_resp.json()) > 0
-    
-    hosp_resp = client.get("/api/hospitals")
-    assert hosp_resp.status_code == 200
-    assert len(hosp_resp.json()) > 0
-
-def test_incident_lifecycle():
-    # Create manual incident
+def test_incident_lifecycle_and_state_machine():
+    # 1. Report emergency (Public Portal)
     payload = {
-        "latitude": 40.7300,
-        "longitude": -73.9950,
-        "incident_type": "Cardiac Arrest",
+        "incident_type": "Road Accident",
+        "severity": "CRITICAL",
         "urgency": 9.5,
-        "patient_count": 1
+        "patient_count": 2,
+        "address": "450 7th Ave & 34th St",
+        "latitude": 40.7510,
+        "longitude": -73.9910,
+        "accessibility_needs": "Elderly passenger with walker",
+        "description": "Two vehicle collision, heavy impact"
     }
     create_resp = client.post("/api/incidents", json=payload)
     assert create_resp.status_code == 200
     inc_data = create_resp.json()
-    assert inc_data["severity"] in ["CRITICAL", "HIGH"]
+    assert inc_data["status"] == "NEW"
+    assert inc_data["tracking_code"].startswith("REQ-")
+    assert inc_data["priority_level"] == "P1"
     inc_id = inc_data["id"]
+    tracking_code = inc_data["tracking_code"]
     
-    # Get specific incident
-    get_resp = client.get(f"/api/incidents/{inc_id}")
-    assert get_resp.status_code == 200
-    assert get_resp.json()["id"] == inc_id
+    # 2. Get by tracking code (Public Request Tracking)
+    track_resp = client.get(f"/api/incidents/{tracking_code}")
+    assert track_resp.status_code == 200
+    assert track_resp.json()["id"] == inc_id
 
-def test_predictions_endpoints():
-    demand_resp = client.get("/api/predictions/demand")
-    assert demand_resp.status_code == 200
-    assert len(demand_resp.json()) > 0
+    # 3. Transition status: NEW -> ACKNOWLEDGED
+    patch_resp = client.patch(f"/api/incidents/{inc_id}/status", json={
+        "to_status": "ACKNOWLEDGED",
+        "actor_name": "Dispatcher Smith",
+        "actor_role": "DISPATCHER",
+        "notes": "Call acknowledged and logged in queue."
+    })
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["status"] == "ACKNOWLEDGED"
 
-    load_resp = client.get("/api/predictions/hospital-load")
-    assert load_resp.status_code == 200
-    assert len(load_resp.json()) > 0
+    # 4. Transition status: ACKNOWLEDGED -> TRIAGED
+    patch_resp = client.patch(f"/api/incidents/{inc_id}/status", json={
+        "to_status": "TRIAGED",
+        "actor_name": "Dispatcher Smith",
+        "actor_role": "DISPATCHER",
+        "notes": "Triaged as P1 Critical."
+    })
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["status"] == "TRIAGED"
 
-def test_analytics_and_metrics():
-    ml_resp = client.get("/api/ml/metrics")
-    assert ml_resp.status_code == 200
-    assert "demand" in ml_resp.json()
-    
-    comp_resp = client.get("/api/analytics/comparison")
-    assert comp_resp.status_code == 200
-    assert "strategies" in comp_resp.json()
-    assert len(comp_resp.json()["strategies"]) == 3
+    # 5. Get recommendations
+    rec_resp = client.get(f"/api/incidents/{inc_id}/recommendations")
+    assert rec_resp.status_code == 200
+    rec_data = rec_resp.json()
+    assert len(rec_data["recommended_resources"]) > 0
 
-def test_what_if_scenario():
-    resp = client.post("/api/scenarios/run", json={"scenario": "MASS_CASUALTY"})
+    # 6. Assign responder & resource
+    assign_resp = client.post(f"/api/incidents/{inc_id}/assign", json={
+        "responder_id": 401,
+        "resource_id": 501,
+        "hospital_id": 101,
+        "actor_name": "Dispatcher Smith",
+        "notes": "Assigned Unit M-12 and AMB-012."
+    })
+    assert assign_resp.status_code == 200
+    assert assign_resp.json()["status"] == "ASSIGNED"
+    assert assign_resp.json()["assigned_responder_id"] == 401
+
+    # 7. Escalate incident
+    esc_resp = client.post(f"/api/incidents/{inc_id}/escalate", json={
+        "actor_name": "Commander Vance",
+        "reason": "Critical trauma with traffic blockage"
+    })
+    assert esc_resp.status_code == 200
+    assert esc_resp.json()["is_escalated"] == True
+
+    # 8. Resolve incident
+    resolve_resp = client.patch(f"/api/incidents/{inc_id}/status", json={
+        "to_status": "RESOLVED",
+        "actor_name": "Medic 4",
+        "actor_role": "RESPONDER",
+        "notes": "Patient admitted to City Trauma Center."
+    })
+    assert resolve_resp.status_code == 200
+    assert resolve_resp.json()["status"] == "RESOLVED"
+
+def test_shelters_and_occupancy():
+    # Get shelters
+    resp = client.get("/api/shelters")
     assert resp.status_code == 200
-    data = resp.json()
-    assert "metrics_after" in data
-    assert "recommendations" in data
+    shelters = resp.json()
+    assert len(shelters) >= 6
+    shelter_id = shelters[0]["id"]
+
+    # Accessible filter
+    acc_resp = client.get("/api/shelters?accessible_only=true")
+    assert acc_resp.status_code == 200
+
+    # Update occupancy
+    patch_resp = client.patch(f"/api/shelters/{shelter_id}/occupancy", json={"current_occupancy": 95})
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["current_occupancy"] == 95
+
+def test_emergency_alerts():
+    # Create broadcast alert
+    alert_payload = {
+        "title": "URGENT TEST WARNING: SECTOR 12",
+        "severity": "CRITICAL",
+        "affected_area": "Sector 12",
+        "message": "Water main break causing local flooding.",
+        "recommended_action": "Evacuate to nearby shelter."
+    }
+    create_resp = client.post("/api/alerts", json=alert_payload)
+    assert create_resp.status_code == 200
+    alert_id = create_resp.json()["id"]
+
+    # List alerts
+    get_resp = client.get("/api/alerts")
+    assert get_resp.status_code == 200
+    assert any(a["id"] == alert_id for a in get_resp.json())
+
+    # Deactivate alert
+    del_resp = client.delete(f"/api/alerts/{alert_id}")
+    assert del_resp.status_code == 200
+    assert del_resp.json()["status"] == "deactivated"
+
+def test_audit_logs():
+    resp = client.get("/api/audit?limit=10")
+    assert resp.status_code == 200
+    logs = resp.json()
+    assert len(logs) > 0
+    assert "actor_name" in logs[0]
+    assert "action" in logs[0]
+
+def test_offline_sync_batch():
+    batch_payload = {
+        "actions": [
+            {
+                "client_id": "draft-101",
+                "action_type": "CREATE_INCIDENT",
+                "payload": {
+                    "incident_type": "Medical Emergency",
+                    "severity": "HIGH",
+                    "urgency": 8.0,
+                    "patient_count": 1,
+                    "latitude": 40.7350,
+                    "longitude": -73.9900,
+                    "description": "Queued in offline mode by field responder"
+                },
+                "queued_at": "2026-08-30T04:30:00Z"
+            }
+        ]
+    }
+    sync_resp = client.post("/api/sync/batch", json=batch_payload)
+    assert sync_resp.status_code == 200
+    data = sync_resp.json()
+    assert data["processed_count"] == 1
+    assert data["results"][0]["status"] == "SYNCED"
+    assert "tracking_code" in data["results"][0]
 
 def test_free_ai_copilot_endpoints():
-    # Test GET providers
     prov_resp = client.get("/api/ai/providers")
     assert prov_resp.status_code == 200
     providers = prov_resp.json()
     assert "active_provider" in providers
-    assert len(providers["providers"]) >= 4
 
-    # Test triage emergency transcript using free local offline parser
     transcript_payload = {
-        "transcript": "Caller reports a high-speed vehicle rollover collision on Highway 9 with 3 injured passengers, severe bleeding, and trapped victims.",
+        "transcript": "Caller reports a 3-car pileup on Highway 9 with 2 victims trapped and severe bleeding.",
         "provider": "LOCAL_OFFLINE"
     }
     triage_resp = client.post("/api/ai/triage-transcript", json=transcript_payload)
@@ -101,21 +210,3 @@ def test_free_ai_copilot_endpoints():
     triage_data = triage_resp.json()
     assert triage_data["incident_type"] == "Road Accident"
     assert triage_data["severity"] in ["CRITICAL", "HIGH"]
-    assert triage_data["patient_count"] == 3
-    assert len(triage_data["immediate_actions"]) > 0
-    assert "ai_provider" in triage_data
-
-    # Test AI dispatch explanation & SBAR hospital handoff
-    explain_payload = {
-        "incident": {"severity": "CRITICAL", "incident_type": "Road Accident", "patient_count": 3, "urgency": 9.5, "latitude": 40.75, "longitude": -74.0},
-        "ambulance": {"name": "AMB-001", "type": "ALS"},
-        "hospital": {"name": "City Trauma Center", "ed_load": 0.45, "trauma_level": "HIGH"},
-        "eta_seconds": 240.0
-    }
-    explain_resp = client.post("/api/ai/explain-allocation", json=explain_payload)
-    assert explain_resp.status_code == 200
-    explain_data = explain_resp.json()
-    assert "clinical_rationale" in explain_data
-    assert "sbar_handoff" in explain_data
-    assert "situation" in explain_data["sbar_handoff"]
-

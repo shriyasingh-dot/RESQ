@@ -43,3 +43,32 @@ RESQ includes a dedicated **ACCESSIBILITY MODE** switch in the top header that a
 - All interactive controls have descriptive `aria-label`, `aria-pressed`, and `role` attributes.
 - Live operational status changes announce politely via `aria-live="polite"`.
 - Form inputs feature clear, permanently visible `<label>` elements.
+
+---
+
+## 5. Dual Design Systems: "3 Taps to Help" vs Tactical Command
+
+RESQ enforces two distinct design systems optimized for their respective cognitive loads:
+
+```text
+                 RESQ PLATFORM
+                       │
+       ┌───────────────┴───────────────┐
+       │                               │
+       ▼                               ▼
+   PUBLIC EMERGENCY APP       TACTICAL OPERATIONS CENTER
+       │                               │
+   • Calm Light Utility        • High-Density Dark Theme
+   • Warm off-white canvas     • Multi-layer operations map
+   • 3-tap dispatch flow       • Hungarian allocation modal
+   • Progressive disclosure    • Priority incident queue
+   • Giant touch targets       • Telemetry KPI metrics
+```
+
+### The "3 Taps to Help" Philosophy:
+1. **Tap Category** (Medical, Fire, Accident, Flood, Security, Other).
+2. **Auto-Detected Location & Victim Count** (− 1 +).
+3. **Tap [ REQUEST HELP NOW ]**.
+
+**Post-Submission Progressive Disclosure**: Help is dispatched in under 3 seconds with a tracking ID (`#RX-1842`) and live status progression. The user can optionally submit further situational context (*victim mobility, unconsciousness, fire/smoke*) *while help is already en route*, preventing bureaucratic delays during life-or-death crises.
+

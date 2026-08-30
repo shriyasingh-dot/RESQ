@@ -16,7 +16,7 @@ import { translations } from "./i18n/translations";
 import { offlineSyncEngine } from "./services/offlineSync";
 
 import { Header } from "./components/Header";
-import { EmergencyReportWizard } from "./components/PublicPortal/EmergencyReportWizard";
+import { ThreeTapEmergencyWizard } from "./components/PublicPortal/ThreeTapEmergencyWizard";
 import { RequestTracker } from "./components/PublicPortal/RequestTracker";
 import { PublicShelterFinder } from "./components/PublicPortal/PublicShelterFinder";
 import { PublicAlertsFeed } from "./components/PublicPortal/PublicAlertsFeed";
@@ -221,12 +221,11 @@ export const App: React.FC = () => {
 
       {/* Main View Area */}
       <main className="flex-1 flex flex-col overflow-hidden relative">
-        {/* PUBLIC PORTAL: REPORT */}
+        {/* PUBLIC PORTAL: 3-TAP EMERGENCY REPORT */}
         {activeTab === "report" && (
-          <div className="flex-1 overflow-y-auto p-6">
-            <EmergencyReportWizard
+          <div className="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-900/40 flex items-center justify-center">
+            <ThreeTapEmergencyWizard
               language={language}
-              accessibilityMode={accessibilityMode}
               onReportSuccess={(code) => {
                 setTrackedCode(code);
                 setActiveTab("track");

@@ -821,8 +821,10 @@ def get_weather_pressure():
 # ==============================================================================
 @app.post("/api/auth/login")
 def login_user(payload: Dict[str, Any]):
-    email = payload.get("email", "commander@resq.gov")
-    password = payload.get("password", "resq-secure-demo")
+    email = payload.get("email")
+    if not email:
+        raise HTTPException(status_code=400, detail="Email is required")
+    password = payload.get("password")
     result = auth_service.authenticate_user(email, password)
     if not result:
         raise HTTPException(status_code=401, detail="Authentication failed")

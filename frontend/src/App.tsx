@@ -4,12 +4,15 @@ import {
   Activity,
   AlertCircle,
   AlertTriangle,
+  Bot,
+  CheckCircle2,
   Cpu,
   Database,
   MapPin,
   Play,
   Shield,
   Sliders,
+  Sparkles,
   Square,
   TrendingUp,
   Truck
@@ -37,6 +40,16 @@ export default function App() {
   const [comparisonData, setComparisonData] = useState<any>(null);
   const [whatIfScenario, setWhatIfScenario] = useState<string>("MASS_CASUALTY");
   const [whatIfResult, setWhatIfResult] = useState<any>(null);
+
+  // Free AI Copilot & Triage state
+  const [aiProviders, setAiProviders] = useState<any[]>([]);
+  const [selectedAiProvider, setSelectedAiProvider] = useState<string>("LOCAL_OFFLINE");
+  const [callTranscript, setCallTranscript] = useState<string>(
+    "911 Caller: We have a major 3-car pileup on Highway 9 near exit 4! Three people are injured, one person is trapped inside a sedan with heavy bleeding from the head, another passenger is complaining of severe chest pain and difficulty breathing. We need ambulances immediately!"
+  );
+  const [aiTriageResult, setAiTriageResult] = useState<any>(null);
+  const [isAnalyzingCall, setIsAnalyzingCall] = useState<boolean>(false);
+  const [dispatchStatusMsg, setDispatchStatusMsg] = useState<string>("");
   
   // Simulation settings
   const [speed, setSpeed] = useState<number>(1);
@@ -107,6 +120,63 @@ export default function App() {
     }
   };
 
+  const fetchAiProviders = async () => {
+    try {
+      const res = await fetch("http://localhost:8000/api/ai/providers");
+      const data = await res.json();
+      setAiProviders(data.providers || []);
+      if (data.active_provider) {
+        setSelectedAiProvider(data.active_provider);
+      }
+    } catch (e) {
+      console.warn("Failed to fetch AI providers:", e);
+    }
+  };
+
+  const analyzeEmergencyCall = async (textToAnalyze?: string, providerToUse?: string) => {
+    setIsAnalyzingCall(true);
+    setDispatchStatusMsg("");
+    try {
+      const res = await fetch("http://localhost:8000/api/ai/triage-transcript", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: textToAnalyze || callTranscript,
+          provider: providerToUse || selectedAiProvider
+        })
+      });
+      const data = await res.json();
+      setAiTriageResult(data);
+    } catch (e) {
+      console.error("AI Triage analysis failed:", e);
+    } finally {
+      setIsAnalyzingCall(false);
+    }
+  };
+
+  const dispatchFromAiTriage = async () => {
+    if (!aiTriageResult) return;
+    try {
+      const res = await fetch("http://localhost:8000/api/incidents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          latitude: 40.75 + (Math.random() - 0.5) * 0.04,
+          longitude: -73.97 + (Math.random() - 0.5) * 0.04,
+          incident_type: aiTriageResult.incident_type,
+          urgency: aiTriageResult.urgency,
+          patient_count: aiTriageResult.patient_count
+        })
+      });
+      if (res.ok) {
+        setDispatchStatusMsg("✓ Incident dispatched successfully & queued for Hungarian optimization!");
+        fetchStateHttp();
+      }
+    } catch (e) {
+      console.error("Failed to dispatch AI incident:", e);
+    }
+  };
+
   // 2. WebSocket management
   useEffect(() => {
     let ws: WebSocket;
@@ -144,6 +214,7 @@ export default function App() {
     // Fetch initial non-state properties
     fetchMLPredictions();
     fetchBenchmarkingData();
+    fetchAiProviders();
     const forecastInterval = setInterval(fetchMLPredictions, 10000);
 
     return () => {
@@ -495,9 +566,10 @@ export default function App() {
       </section>
 
       {/* 3. Navigation Tabs */}
-      <nav className="flex space-x-1 px-6 bg-[#0c1322] border-b border-[#1e293b] shrink-0 font-mono text-xs">
+      <nav className="flex space-x-1 px-6 bg-[#0c1322] border-b border-[#1e293b] shrink-0 font-mono text-xs overflow-x-auto">
         {[
           { id: "command-center", label: "COMMAND CENTER", icon: MapPin },
+          { id: "ai-copilot", label: "FREE AI COPILOT", icon: Bot },
           { id: "incidents", label: "PRIORITIZATION LAB", icon: AlertTriangle },
           { id: "fleet", label: "FLEET & STANDBY", icon: Truck },
           { id: "hospitals", label: "HOSPITAL LOAD", icon: Activity },
@@ -708,6 +780,252 @@ export default function App() {
                 )}
               </div>
             </aside>
+          </div>
+        )}
+
+        {/* FREE AI COPILOT TAB */}
+        {activeTab === "ai-copilot" && (
+          <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex items-center justify-between border-b border-[#1e293b] pb-4">
+              <div>
+                <h2 className="text-base font-bold tracking-wider font-mono flex items-center space-x-2">
+                  <Bot className="w-5 h-5 text-red-500" />
+                  <span>FREE AI EMERGENCY COPILOT & TRIAGE LAB</span>
+                  <span className="text-xs px-2 py-0.5 rounded bg-emerald-950 border border-emerald-500/50 text-emerald-400 font-mono">
+                    100% FREE / ZERO API COST
+                  </span>
+                </h2>
+                <p className="text-xs text-slate-400 font-mono mt-1">
+                  Automated 911 Call Audio/Text Comprehension, Urgency Extraction & SBAR Hospital Handoff Generation
+                </p>
+              </div>
+
+              {/* Provider Selector */}
+              <div className="flex items-center space-x-3 bg-[#0f172a] px-3 py-2 rounded-lg border border-[#1e293b]">
+                <span className="text-[11px] font-mono text-slate-400">ACTIVE MODEL:</span>
+                <select
+                  value={selectedAiProvider}
+                  onChange={(e) => setSelectedAiProvider(e.target.value)}
+                  className="bg-[#1e293b] text-slate-100 text-xs border border-[#334155] rounded px-3 py-1 outline-none font-mono font-bold"
+                >
+                  <option value="LOCAL_OFFLINE">Local Offline Medical NLP (Zero-Cost / Open Source)</option>
+                  <option value="GEMINI_FREE">Google Gemini 1.5 Flash (Free Tier)</option>
+                  <option value="GROQ_FREE">Groq Llama 3.1 8B Instant (Free Tier)</option>
+                  <option value="OLLAMA_LOCAL">Ollama Local Open Weights (Llama 3)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Provider Grid */}
+            <div className="grid grid-cols-4 gap-4">
+              {aiProviders.map((p) => (
+                <div
+                  key={p.id}
+                  onClick={() => setSelectedAiProvider(p.id)}
+                  className={`p-4 rounded-lg border cursor-pointer transition ${
+                    selectedAiProvider === p.id
+                      ? "bg-slate-900 border-red-500 shadow-md shadow-red-950/40"
+                      : "bg-[#0f172a] border-[#1e293b] hover:border-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-slate-200">{p.name}</span>
+                    <span
+                      className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold ${
+                        p.status === "READY" || p.status === "CONFIGURED" || p.status === "AVAILABLE"
+                          ? "bg-emerald-950 text-emerald-400 border border-emerald-800"
+                          : "bg-slate-800 text-slate-400 border border-slate-700"
+                      }`}
+                    >
+                      {p.status}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
+                    <span>Type: {p.type}</span>
+                    <span className="text-emerald-400 font-bold">{p.cost}</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 line-clamp-2">{p.description}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Two Column Workbench */}
+            <div className="grid grid-cols-2 gap-6">
+              {/* Left Column: 911 Call Input */}
+              <div className="bg-[#0f172a] p-6 rounded-lg border border-[#1e293b] flex flex-col space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold font-mono text-slate-200 flex items-center space-x-2">
+                    <Sparkles className="w-4 h-4 text-amber-400" />
+                    <span>EMERGENCY 911 CALL TRANSCRIPT</span>
+                  </h3>
+                  <span className="text-[10px] text-slate-500 font-mono">SPEECH-TO-TEXT STREAM</span>
+                </div>
+
+                {/* Preset Chips */}
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-mono text-slate-400">QUICK LOAD CALL PRESETS:</span>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      {
+                        label: "Highway Rollover (3 Trapped)",
+                        text: "911 Caller: We have a major 3-car pileup on Highway 9 near exit 4! Three people are injured, one person is trapped inside a sedan with heavy bleeding from the head, another passenger is complaining of severe chest pain and difficulty breathing. We need ambulances immediately!"
+                      },
+                      {
+                        label: "Cardiac Arrest (CPR in progress)",
+                        text: "911 Caller: My father just collapsed on the living room floor! He has no pulse, he is completely unresponsive and not breathing. I am starting CPR compressions right now please hurry!"
+                      },
+                      {
+                        label: "Chemical Fire & Inhalation",
+                        text: "911 Caller: Fire alarm at the chemical warehouse on 5th Ave! Heavy toxic smoke spreading, four factory workers inhaled fumes and are coughing violently with second-degree skin burns."
+                      },
+                      {
+                        label: "Acute Stroke Symptoms",
+                        text: "911 Caller: My grandmother suddenly can't speak clearly and her right arm and face are drooping. Happened about 10 minutes ago, she is conscious but unable to stand."
+                      }
+                    ].map((preset, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => {
+                          setCallTranscript(preset.text);
+                          analyzeEmergencyCall(preset.text);
+                        }}
+                        className="px-2.5 py-1 bg-[#1e293b] hover:bg-slate-800 border border-[#334155] rounded text-[11px] font-mono text-slate-300 transition"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <textarea
+                  rows={6}
+                  value={callTranscript}
+                  onChange={(e) => setCallTranscript(e.target.value)}
+                  placeholder="Paste or type raw 911 call audio transcription or caller notes..."
+                  className="w-full bg-[#0a0f1c] text-slate-200 text-xs border border-[#1e293b] rounded p-3 font-mono outline-none focus:border-red-500 transition"
+                />
+
+                <div className="flex items-center space-x-3 pt-2">
+                  <button
+                    onClick={() => analyzeEmergencyCall()}
+                    disabled={isAnalyzingCall || !callTranscript.trim()}
+                    className="flex-1 flex items-center justify-center space-x-2 py-2.5 bg-red-950 hover:bg-red-900 border border-red-500 text-red-300 font-bold font-mono text-xs rounded transition disabled:opacity-50"
+                  >
+                    <Bot className="w-4 h-4" />
+                    <span>{isAnalyzingCall ? "ANALYZING TRIAGE WITH FREE AI..." : "RUN FREE AI TRIAGE ANALYSIS"}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Right Column: AI Triage Assessment */}
+              <div className="bg-[#0f172a] p-6 rounded-lg border border-[#1e293b] flex flex-col space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold font-mono text-slate-200 flex items-center space-x-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>STRUCTURED CLINICAL TRIAGE OUTPUT</span>
+                  </h3>
+                  {aiTriageResult && (
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-emerald-400">
+                      {aiTriageResult.ai_provider}
+                    </span>
+                  )}
+                </div>
+
+                {aiTriageResult ? (
+                  <div className="space-y-4 font-mono text-xs">
+                    {/* Key Metrics Badges */}
+                    <div className="grid grid-cols-4 gap-2">
+                      <div className="p-2.5 bg-slate-900 border border-[#1e293b] rounded">
+                        <span className="text-[9px] text-slate-500 block">INCIDENT TYPE</span>
+                        <span className="font-bold text-slate-200">{aiTriageResult.incident_type}</span>
+                      </div>
+                      <div className="p-2.5 bg-slate-900 border border-[#1e293b] rounded">
+                        <span className="text-[9px] text-slate-500 block">SEVERITY</span>
+                        <span
+                          className={`font-bold ${
+                            aiTriageResult.severity === "CRITICAL"
+                              ? "text-red-400"
+                              : aiTriageResult.severity === "HIGH"
+                              ? "text-amber-400"
+                              : "text-blue-400"
+                          }`}
+                        >
+                          {aiTriageResult.severity}
+                        </span>
+                      </div>
+                      <div className="p-2.5 bg-slate-900 border border-[#1e293b] rounded">
+                        <span className="text-[9px] text-slate-500 block">URGENCY SCORE</span>
+                        <span className="font-bold text-red-400">{aiTriageResult.urgency} / 10.0</span>
+                      </div>
+                      <div className="p-2.5 bg-slate-900 border border-[#1e293b] rounded">
+                        <span className="text-[9px] text-slate-500 block">EMS UNIT MATCH</span>
+                        <span className="font-bold text-emerald-400">
+                          {aiTriageResult.suggested_unit} ({aiTriageResult.patient_count} Pt)
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Summary */}
+                    <div className="p-3 bg-slate-900 border border-[#1e293b] rounded">
+                      <span className="text-[10px] text-slate-500 block mb-1">CLINICAL SUMMARY:</span>
+                      <p className="text-slate-300 text-xs">{aiTriageResult.summary}</p>
+                    </div>
+
+                    {/* First Aid / Dispatcher Actions */}
+                    <div className="p-3 bg-slate-900 border border-[#1e293b] rounded space-y-1">
+                      <span className="text-[10px] text-slate-500 block mb-1">FIRST-AID INSTRUCTIONS FOR DISPATCHER:</span>
+                      <ul className="space-y-1">
+                        {aiTriageResult.immediate_actions?.map((action: string, idx: number) => (
+                          <li key={idx} className="flex items-start space-x-1.5 text-slate-300 text-[11px]">
+                            <span className="text-emerald-400 font-bold">▶</span>
+                            <span>{action}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* Hazards */}
+                    <div className="p-3 bg-slate-900 border border-[#1e293b] rounded">
+                      <span className="text-[10px] text-slate-500 block mb-1">ENVIRONMENTAL / SCENE HAZARDS:</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {aiTriageResult.hazards?.map((hazard: string, idx: number) => (
+                          <span
+                            key={idx}
+                            className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-800/80 text-amber-300 text-[10px]"
+                          >
+                            ⚠️ {hazard}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Dispatch Action */}
+                    <div className="pt-2">
+                      <button
+                        onClick={dispatchFromAiTriage}
+                        className="w-full py-2.5 bg-emerald-950 hover:bg-emerald-900 border border-emerald-500 text-emerald-300 font-bold font-mono text-xs rounded transition flex items-center justify-center space-x-2"
+                      >
+                        <Shield className="w-4 h-4" />
+                        <span>DEPLOY & DISPATCH VIA RESQ HUNGARIAN OPTIMIZER</span>
+                      </button>
+                      {dispatchStatusMsg && (
+                        <p className="text-emerald-400 text-xs font-mono text-center mt-2 font-bold animate-pulse">
+                          {dispatchStatusMsg}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex-1 flex flex-col items-center justify-center p-8 border border-dashed border-[#1e293b] rounded text-slate-500 font-mono text-xs text-center space-y-2">
+                    <Bot className="w-8 h-8 text-slate-600 mb-2" />
+                    <p>No triage assessment generated yet.</p>
+                    <p className="text-[11px] text-slate-600">
+                      Select a call preset on the left or paste a 911 transcript to test free AI triage parsing.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
 

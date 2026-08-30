@@ -76,11 +76,24 @@ Constructs a grid-like coordinate network using `networkx`. Implements Dijkstra/
 - Dynamic traffic level multiplier (Normal: 1x, Heavy: 2.5x, Congested: 4.0x).
 - Weather delay factors (Sunny: 1x, Rainy: 1.2x, Snowy: 1.6x).
 
-### 5. Machine Learning Models
+### 5. Machine Learning Models (100% Free & Open Source)
 - **Demand Forecaster**: Random Forest Regressor predicting cases/district in 30, 60, and 120-minute windows.
 - **ETA Translator**: Linear Regression adjusting geographical paths with weather and traffic delays.
 - **Hospital Load Forecast**: Ridge Regression forecasting ED load changes over a 90-minute timeline.
 - **Severity Classifier**: Random Forest Classifier evaluating dispatch urgency signals.
+
+### 6. Free AI Emergency Copilot & Triage Suite
+RESQ comes with a zero-cost AI triage and dispatch explainability suite that supports **100% free AI models** out of the box:
+| AI Model / Engine | Type | Cost | Keys Required? | Capability |
+| :--- | :--- | :--- | :--- | :--- |
+| **Local Offline NLP** | Local Open Source | **Free ($0.00)** | **None** | Instant zero-latency triage, urgency extraction & scene hazard classification. |
+| **Google Gemini 1.5 Flash** | Cloud Free Tier | **Free ($0.00 / 15 RPM)** | Optional free key | Deep multimodal clinical comprehension of 911 audio/text streams. |
+| **Groq Llama 3.1 8B Instant** | Cloud Free Tier | **Free ($0.00 / 30 RPM)** | Optional free key | Ultra-low latency (<300ms) open-weights LLM inference. |
+| **Ollama Local (Llama 3 / Mistral)** | Local Open Source | **Free ($0.00)** | **None** | Fully private, offline open weights running on local CPU/GPU. |
+
+- **Emergency 911 Call Audio/Text Comprehension**: Parses unstructured caller descriptions into structured urgency, victim count, suggested EMS unit (ALS vs BLS), scene hazards, and dispatcher first-aid checklists.
+- **Explainable Dispatch & Clinical SBAR Handoff**: Auto-generates Situation-Background-Assessment-Recommendation transfer summaries for receiving hospital emergency departments.
+- **One-Click Live Deployment**: Feeds directly into the Hungarian multi-objective optimization engine for instant ambulance dispatch on the command center map.
 
 ---
 

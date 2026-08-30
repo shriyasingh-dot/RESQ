@@ -19,6 +19,7 @@ from app.simulation.engine import sim_engine
 from app.routing.router import city_router
 from app.optimization.optimizer import decision_optimizer
 from app.ml.models import ml_model_lab
+from app.ml.ai_copilot import free_ai_copilot
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -292,6 +293,28 @@ def get_algorithm_comparison():
         "coverage_score": [68.0, 73.0, 89.0],             # percentage
         "hospital_overload": [3, 2, 1]
     }
+
+# Free AI Copilot Endpoints (100% Free / Open Source / Free Tier AI Models)
+@app.get("/api/ai/providers")
+def get_ai_providers():
+    return free_ai_copilot.get_available_providers()
+
+@app.post("/api/ai/triage-transcript")
+def triage_emergency_transcript(payload: Dict[str, Any]):
+    transcript = payload.get("transcript", "")
+    provider = payload.get("provider")
+    if not transcript:
+        raise HTTPException(status_code=400, detail="Transcript text cannot be empty")
+    return free_ai_copilot.triage_emergency_transcript(transcript, provider=provider)
+
+@app.post("/api/ai/explain-allocation")
+def explain_allocation(payload: Dict[str, Any]):
+    incident = payload.get("incident", {})
+    ambulance = payload.get("ambulance", {})
+    hospital = payload.get("hospital", {})
+    eta_seconds = float(payload.get("eta_seconds", 300.0))
+    return free_ai_copilot.explain_dispatch_decision(incident, ambulance, hospital, eta_seconds)
+
 
 # WebSockets Endpoint
 @app.websocket("/ws/simulation")

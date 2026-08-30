@@ -210,3 +210,61 @@ def test_free_ai_copilot_endpoints():
     triage_data = triage_resp.json()
     assert triage_data["incident_type"] == "Road Accident"
     assert triage_data["severity"] in ["CRITICAL", "HIGH"]
+
+def test_geocoding_service_endpoints():
+    # Forward geocode
+    fwd_resp = client.get("/api/geocoding/forward?query=Sector%2062")
+    assert fwd_resp.status_code == 200
+    fwd_data = fwd_resp.json()
+    assert "latitude" in fwd_data
+    assert "longitude" in fwd_data
+    assert fwd_data["latitude"] > 0
+
+    # Reverse geocode
+    rev_resp = client.get("/api/geocoding/reverse?lat=40.7410&lng=-73.9890")
+    assert rev_resp.status_code == 200
+    rev_data = rev_resp.json()
+    assert "address" in rev_data
+    assert "sector" in rev_data
+
+def test_weather_service_endpoints():
+    curr_resp = client.get("/api/weather/current")
+    assert curr_resp.status_code == 200
+    curr_data = curr_resp.json()
+    assert "temperature_c" in curr_data
+    assert "condition" in curr_data
+
+    press_resp = client.get("/api/weather/pressure")
+    assert press_resp.status_code == 200
+    press_data = press_resp.json()
+    assert "weather_summary" in press_data
+    assert "flood_incident_pressure" in press_data
+
+def test_auth_service_endpoints():
+    # Login as commander
+    login_resp = client.post("/api/auth/login", json={"email": "commander@resq.gov"})
+    assert login_resp.status_code == 200
+    login_data = login_resp.json()
+    assert "access_token" in login_data
+    assert login_data["user"]["role"] == "COMMANDER"
+    token = login_data["access_token"]
+
+    # Verify session
+    me_resp = client.get(f"/api/auth/me?token={token}")
+    assert me_resp.status_code == 200
+    assert me_resp.json()["role"] == "COMMANDER"
+
+def test_notification_service_endpoint():
+    notify_resp = client.post("/api/notifications/dispatch", json={
+        "responder_id": 401,
+        "phone": "555-0199",
+        "incident_code": "REQ-2026-0830-1842",
+        "incident_type": "Road Accident",
+        "priority": "P1 CRITICAL",
+        "distance_km": 2.1
+    })
+    assert notify_resp.status_code == 200
+    notify_data = notify_resp.json()
+    assert notify_data["status"] == "DISPATCHED"
+    assert "PUSH" in notify_data["channels"]
+

@@ -32,6 +32,57 @@ RESQ is a production-quality emergency operations and resource allocation platfo
 
 ---
 
+## Focused Systems Architecture & API Stack
+
+RESQ separates **core systems APIs under your direct control** from **isolated external adapters** (Maps, Weather, Geocoding, Notifications) that fail gracefully without interrupting mission-critical dispatch loops.
+
+```text
+                    ┌───────────────┐
+                    │   RESQ APP    │
+                    │ React + Vite  │
+                    └───────┬───────┘
+                            │
+                     ┌──────▼──────┐
+                     │  RESQ API   │
+                     │   FastAPI   │
+                     └──────┬──────┘
+                            │
+        ┌───────────────────┼──────────────────┐
+        │                   │                  │
+        ▼                   ▼                  ▼
+   PostgreSQL /        Allocation         WebSocket
+     SQLite              Engine             Server
+        │             (Hungarian)              │
+        │            ┌──────┴──────┐           │
+        │            │             │           │
+        ▼            ▼             ▼           ▼
+   Incidents      Routing       Resource    Live Typed
+   Responders     Distance      Ranking      Updates
+   Shelters       ETA           Matching   (Pub / Sub)
+
+External Service Adapters (With Graceful Fallbacks)
+       │
+ ┌─────┼─────┬─────────┐
+ ▼     ▼     ▼         ▼
+Maps  Weather Push   Storage
+```
+
+### RESQ API Stack Breakdown
+
+| API / Service | What RESQ Uses It For | Priority | Implementation Status |
+| :--- | :--- | :--- | :--- |
+| **Core REST API** | Incidents, responders, fleet resources, shelters, audit | 🔴 **Essential** | ✅ Implemented (FastAPI + SQLAlchemy) |
+| **WebSocket API** | Typed live event stream (`incident.created`, `responder.status.updated`, etc.) | 🔴 **Essential** | ✅ Implemented (`ws://localhost:8000/ws/simulation`) |
+| **Maps API** | Tactical operations map with CartoDB dark tiles & custom markers | 🔴 **Essential** | ✅ Implemented (Leaflet direct canvas) |
+| **Geocoding & Reverse** | Address ↔ Coordinates lookup & automatic sector resolution | 🔴 **Essential** | ✅ Implemented (`/api/geocoding/*`) |
+| **Routing API** | Dijkstra / A* ambulance routes & traffic-adjusted ETAs | 🔴 **Essential** | ✅ Implemented (NetworkX router) |
+| **Weather API** | Meteorological telemetry & flood/hazard pressure correlations | 🟠 **Important** | ✅ Implemented (`/api/weather/*`) |
+| **Push / SMS Redundancy** | Emergency alerts with automatic SMS fallback | 🟠 **Important** | ✅ Implemented (`/api/notifications/*`) |
+| **Authentication & RBAC** | JWT/session auth across 5 roles (Commander, Dispatcher, Responder, Mgr, Public) | 🔴 **Essential** | ✅ Implemented (`/api/auth/*`) |
+| **Optimization & Free AI** | Multi-criteria scoring & zero-cost 911 transcript triage | 🟡 **Included** | ✅ Implemented (Offline NLP + Hungarian) |
+
+---
+
 ## Directory Structure
 
 ```text

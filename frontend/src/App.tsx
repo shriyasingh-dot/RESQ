@@ -26,6 +26,7 @@ import { AlertBroadcastCenter } from "./components/AlertManager/AlertBroadcastCe
 import { AuditLogViewer } from "./components/Audit/AuditLogViewer";
 import { AllocationRecommendationModal } from "./components/CommandCenter/AllocationRecommendationModal";
 import { TacticalLeafletMap } from "./components/CommandCenter/TacticalLeafletMap";
+import { WeatherHazardBanner } from "./components/CommandCenter/WeatherHazardBanner";
 
 export const App: React.FC = () => {
   // Global State
@@ -404,6 +405,9 @@ export const App: React.FC = () => {
         {/* COMMAND CENTER DASHBOARD */}
         {activeTab === "command-center" && (
           <div className="flex-1 flex flex-col overflow-hidden">
+            {/* Real-time Weather Context & Hazard Pressure */}
+            <WeatherHazardBanner />
+
             {/* KPI Top Row */}
             <div className="grid grid-cols-2 md:grid-cols-6 gap-3 p-4 bg-[#090e1c] border-b border-[#1e293b] shrink-0 font-mono text-xs">
               <div className="p-3 bg-[#0f172a] rounded border border-[#1e293b]">

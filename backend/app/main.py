@@ -790,6 +790,67 @@ def explain_allocation(payload: Dict[str, Any]):
 
 
 # ==============================================================================
+# REST API: GEOCODING & REVERSE GEOCODING (EXTERNAL ADAPTER)
+# ==============================================================================
+from app.services.geocoding import geocoding_service
+from app.services.weather import weather_service
+from app.services.notifications import notification_service
+from app.services.auth import auth_service
+
+@app.get("/api/geocoding/forward")
+def forward_geocode(query: str = Query(..., description="Street address, district, or landmark")):
+    return geocoding_service.forward_geocode(query)
+
+@app.get("/api/geocoding/reverse")
+def reverse_geocode(lat: float = Query(..., ge=-90, le=90), lng: float = Query(..., ge=-180, le=180)):
+    return geocoding_service.reverse_geocode(lat, lng)
+
+# ==============================================================================
+# REST API: WEATHER & DISASTER HAZARDS (EXTERNAL ADAPTER)
+# ==============================================================================
+@app.get("/api/weather/current")
+def get_current_weather():
+    return weather_service.get_current_weather()
+
+@app.get("/api/weather/pressure")
+def get_weather_pressure():
+    return weather_service.get_weather_pressure_assessment()
+
+# ==============================================================================
+# REST API: AUTHENTICATION & RBAC
+# ==============================================================================
+@app.post("/api/auth/login")
+def login_user(payload: Dict[str, Any]):
+    email = payload.get("email", "commander@resq.gov")
+    password = payload.get("password", "resq-secure-demo")
+    result = auth_service.authenticate_user(email, password)
+    if not result:
+        raise HTTPException(status_code=401, detail="Authentication failed")
+    return result
+
+@app.get("/api/auth/me")
+def get_current_auth_user(token: Optional[str] = Query(None)):
+    if not token:
+        return {"role": "PUBLIC", "name": "Public Citizen", "unit": "Public Portal"}
+    user_data = auth_service.verify_token(token)
+    if not user_data:
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    return user_data
+
+# ==============================================================================
+# REST API: NOTIFICATIONS & SMS REDUNDANCY
+# ==============================================================================
+@app.post("/api/notifications/dispatch")
+def dispatch_alert_notification(payload: Dict[str, Any]):
+    resp_id = payload.get("responder_id", 401)
+    phone = payload.get("phone", "555-0199")
+    inc_code = payload.get("incident_code", "REQ-2026-0830-1842")
+    inc_type = payload.get("incident_type", "Medical Emergency")
+    priority = payload.get("priority", "P1 CRITICAL")
+    distance_km = float(payload.get("distance_km", 2.1))
+    return notification_service.dispatch_assignment_alert(resp_id, phone, inc_code, inc_type, priority, distance_km)
+
+# ==============================================================================
 # WEBSOCKET REAL-TIME BROADCAST ENDPOINT
 # ==============================================================================
 @app.websocket("/ws/simulation")
@@ -798,7 +859,12 @@ async def websocket_simulation(websocket: WebSocket):
     try:
         with SessionLocal() as db:
             state = get_current_state_dict(db)
-            await websocket.send_text(json.dumps(state, default=str))
+            envelope = {
+                "event": "state.telemetry",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "data": state
+            }
+            await websocket.send_text(json.dumps(envelope, default=str))
         
         while True:
             data = await websocket.receive_text()
@@ -806,7 +872,7 @@ async def websocket_simulation(websocket: WebSocket):
             action = cmd.get("action")
             
             if action == "PING":
-                await websocket.send_text(json.dumps({"status": "PONG"}))
+                await websocket.send_text(json.dumps({"event": "pong", "timestamp": datetime.now(timezone.utc).isoformat()}))
             elif action == "START":
                 sim_engine.start()
             elif action == "STOP":
@@ -820,9 +886,15 @@ async def websocket_simulation(websocket: WebSocket):
             
             with SessionLocal() as db:
                 state = get_current_state_dict(db)
-                await manager.broadcast(json.dumps(state, default=str))
+                envelope = {
+                    "event": "state.telemetry",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "data": state
+                }
+                await manager.broadcast(json.dumps(envelope, default=str))
 
     except WebSocketDisconnect:
         manager.disconnect(websocket)
-    except Exception as e:
+    except Exception:
         manager.disconnect(websocket)
+
